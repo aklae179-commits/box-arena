@@ -1,0 +1,171 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Box Arena</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<style>
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  background: #101321;
+  color: white;
+  font-family: Arial, sans-serif;
+  text-align: center;
+  padding: 25px 18px;
+}
+h1 { font-size: 34px; margin: 22px 0 5px; }
+.sub { color: #9ba4bd; }
+.panel {
+  background: #1b2135;
+  border: 1px solid #303a56;
+  border-radius: 20px;
+  padding: 22px;
+  margin-top: 25px;
+}
+.stats {
+  display: flex;
+  justify-content: space-around;
+}
+.stat { font-size: 14px; color: #9ba4bd; }
+.stat strong {
+  display: block;
+  font-size: 30px;
+  color: white;
+  margin-top: 8px;
+}
+#arena {
+  height: 280px;
+  margin-top: 22px;
+  border-radius: 18px;
+  background: #11182a;
+  position: relative;
+  overflow: hidden;
+  border: 1px solid #35405e;
+}
+#target {
+  display: none;
+  position: absolute;
+  width: 58px;
+  height: 58px;
+  border: 0;
+  border-radius: 50%;
+  background: #8b70ff;
+  color: white;
+  font-size: 27px;
+  box-shadow: 0 0 22px #8065ff88;
+}
+button.main {
+  border: 0;
+  border-radius: 14px;
+  background: #7657ff;
+  color: white;
+  font-weight: bold;
+  font-size: 17px;
+  padding: 17px;
+  width: 100%;
+  margin-top: 20px;
+}
+#message { color: #aab3ce; margin-top: 16px; }
+</style>
+</head>
+<body>
+
+<h1>BOX ARENA</h1>
+<p class="sub">CHALLENGE YOUR REFLEXES</p>
+
+<div class="panel">
+  <div class="stats">
+    <div class="stat">SCORE<strong id="score">0</strong></div>
+    <div class="stat">TIME<strong id="time">30</strong></div>
+    <div class="stat">BEST<strong id="best">0</strong></div>
+  </div>
+
+  <div id="arena">
+    <button id="target">⚡</button>
+  </div>
+
+  <button class="main" id="start">START GAME</button>
+  <p id="message">Tap as many targets as possible in 30 seconds!</p>
+</div>
+
+<script>
+const tg = window.Telegram?.WebApp;
+tg?.ready();
+tg?.expand();
+
+const scoreEl = document.getElementById("score");
+const timeEl = document.getElementById("time");
+const bestEl = document.getElementById("best");
+const target = document.getElementById("target");
+const arena = document.getElementById("arena");
+const start = document.getElementById("start");
+const message = document.getElementById("message");
+
+let score = 0;
+let time = 30;
+let playing = false;
+let timer;
+let best = Number(localStorage.getItem("boxBest") || 0);
+
+bestEl.textContent = best;
+
+function moveTarget() {
+  const maxX = arena.clientWidth - 60;
+  const maxY = arena.clientHeight - 60;
+  target.style.left = Math.random() * maxX + "px";
+  target.style.top = Math.random() * maxY + "px";
+}
+
+start.addEventListener("click", () => {
+  if (playing) return;
+
+  score = 0;
+  time = 30;
+  playing = true;
+
+  scoreEl.textContent = score;
+  timeEl.textContent = time;
+  message.textContent = "GO! TAP THE LIGHTNING!";
+  start.disabled = true;
+  start.textContent = "PLAYING...";
+  target.style.display = "block";
+  moveTarget();
+
+  timer = setInterval(() => {
+    time--;
+    timeEl.textContent = time;
+
+    if (time <= 0) endGame();
+  }, 1000);
+});
+
+target.addEventListener("click", () => {
+  if (!playing) return;
+  score++;
+  scoreEl.textContent = score;
+  tg?.HapticFeedback?.impactOccurred("light");
+  moveTarget();
+});
+
+function endGame() {
+  clearInterval(timer);
+  playing = false;
+  target.style.display = "none";
+
+  if (score > best) {
+    best = score;
+    localStorage.setItem("boxBest", best);
+    bestEl.textContent = best;
+  }
+
+  message.textContent = "TIME UP! YOUR SCORE: " + score;
+  start.disabled = false;
+  start.textContent = "PLAY AGAIN";
+}
+
+</script>
+</body>
+</html>
