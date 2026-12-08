@@ -3,169 +3,264 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
 <title>Box Arena</title>
-<script src="https://telegram.org/js/telegram-web-app.js"></script>
 <style>
-* { box-sizing: border-box; }
-body {
-  margin: 0;
-  background: #101321;
-  color: white;
-  font-family: Arial, sans-serif;
-  text-align: center;
-  padding: 25px 18px;
-}
-h1 { font-size: 34px; margin: 22px 0 5px; }
-.sub { color: #9ba4bd; }
-.panel {
-  background: #1b2135;
-  border: 1px solid #303a56;
-  border-radius: 20px;
-  padding: 22px;
-  margin-top: 25px;
-}
-.stats {
-  display: flex;
-  justify-content: space-around;
-}
-.stat { font-size: 14px; color: #9ba4bd; }
-.stat strong {
-  display: block;
-  font-size: 30px;
-  color: white;
-  margin-top: 8px;
-}
-#arena {
-  height: 280px;
-  margin-top: 22px;
-  border-radius: 18px;
-  background: #11182a;
-  position: relative;
-  overflow: hidden;
-  border: 1px solid #35405e;
-}
-#target {
-  display: none;
-  position: absolute;
-  width: 58px;
-  height: 58px;
-  border: 0;
-  border-radius: 50%;
-  background: #8b70ff;
-  color: white;
-  font-size: 27px;
-  box-shadow: 0 0 22px #8065ff88;
-}
-button.main {
-  border: 0;
-  border-radius: 14px;
-  background: #7657ff;
-  color: white;
-  font-weight: bold;
-  font-size: 17px;
-  padding: 17px;
-  width: 100%;
-  margin-top: 20px;
-}
-#message { color: #aab3ce; margin-top: 16px; }
+*{box-sizing:border-box}
+body{margin:0;overflow:hidden;background:#101827;font-family:Arial,sans-serif;color:white;touch-action:none}
+canvas{display:block}
+#hud{position:fixed;top:16px;left:0;width:100%;display:flex;justify-content:space-between;padding:0 18px;pointer-events:none;z-index:2}
+.panel{background:#111c2ddd;border:1px solid #ffffff25;border-radius:12px;padding:10px 14px;font-weight:bold}
+#timer{font-size:22px;color:#75f5b5}
+#message{position:fixed;top:90px;left:50%;transform:translateX(-50%);font-weight:bold;font-size:18px;text-align:center;text-shadow:0 2px 8px #000;z-index:2}
+#joystick{position:fixed;bottom:28px;left:28px;width:125px;height:125px;border-radius:50%;background:#ffffff20;border:2px solid #ffffff55;z-index:3;touch-action:none}
+#stick{position:absolute;left:35px;top:35px;width:52px;height:52px;border-radius:50%;background:#ffffffbb;box-shadow:0 3px 12px #0008}
+#jump{position:fixed;bottom:48px;right:30px;width:82px;height:82px;border-radius:50%;border:2px solid #ffffff80;background:#ffb52e;color:#182033;font-size:16px;font-weight:bold;z-index:3;touch-action:none}
+#restart{position:fixed;top:55%;left:50%;transform:translate(-50%,-50%);padding:15px 28px;border:0;border-radius:12px;background:#75f5b5;color:#102033;font-weight:bold;font-size:17px;display:none;z-index:5}
+#hint{position:fixed;bottom:10px;left:50%;transform:translateX(-50%);font-size:11px;color:#ffffff99;white-space:nowrap;pointer-events:none}
 </style>
 </head>
 <body>
-
-<h1>BOX ARENA</h1>
-<p class="sub">CHALLENGE YOUR REFLEXES</p>
-
-<div class="panel">
-  <div class="stats">
-    <div class="stat">SCORE<strong id="score">0</strong></div>
-    <div class="stat">TIME<strong id="time">30</strong></div>
-    <div class="stat">BEST<strong id="best">0</strong></div>
-  </div>
-
-  <div id="arena">
-    <button id="target">⚡</button>
-  </div>
-
-  <button class="main" id="start">START GAME</button>
-  <p id="message">Tap as many targets as possible in 30 seconds!</p>
+<div id="hud">
+  <div class="panel">BOX ARENA</div>
+  <div class="panel">SURVIVE <span id="timer">00:00</span></div>
 </div>
+<div id="message">Stay on the arena!</div>
+<div id="joystick"><div id="stick"></div></div>
+<button id="jump">JUMP</button>
+<button id="restart">PLAY AGAIN</button>
+<div id="hint">Use joystick or WASD to move · Space to jump</div>
 
-<script>
-const tg = window.Telegram?.WebApp;
-tg?.ready();
-tg?.expand();
+<script type="importmap">
+{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js"}}
+</script>
+<script type="module">
+import * as THREE from "three";
 
-const scoreEl = document.getElementById("score");
-const timeEl = document.getElementById("time");
-const bestEl = document.getElementById("best");
-const target = document.getElementById("target");
-const arena = document.getElementById("arena");
-const start = document.getElementById("start");
-const message = document.getElementById("message");
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x101827);
+scene.fog = new THREE.Fog(0x101827, 25, 65);
 
-let score = 0;
-let time = 30;
-let playing = false;
-let timer;
-let best = Number(localStorage.getItem("boxBest") || 0);
+const camera = new THREE.PerspectiveCamera(65, innerWidth/innerHeight, 0.1, 100);
+camera.position.set(0, 7, 11);
 
-bestEl.textContent = best;
+const renderer = new THREE.WebGLRenderer({antialias:true});
+renderer.setSize(innerWidth, innerHeight);
+renderer.setPixelRatio(Math.min(devicePixelRatio, 1.7));
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+document.body.appendChild(renderer.domElement);
 
-function moveTarget() {
-  const maxX = arena.clientWidth - 60;
-  const maxY = arena.clientHeight - 60;
-  target.style.left = Math.random() * maxX + "px";
-  target.style.top = Math.random() * maxY + "px";
+scene.add(new THREE.HemisphereLight(0xbad7ff, 0x253047, 2));
+
+const sun = new THREE.DirectionalLight(0xffffff, 2.5);
+sun.position.set(-7, 14, 8);
+sun.castShadow = true;
+scene.add(sun);
+
+const arena = new THREE.Mesh(
+  new THREE.BoxGeometry(24, 1, 24),
+  new THREE.MeshStandardMaterial({color:0x33445e, roughness:0.8})
+);
+arena.position.y = -0.5;
+arena.receiveShadow = true;
+scene.add(arena);
+
+const grid = new THREE.GridHelper(24, 24, 0x6c91b8, 0x506681);
+grid.position.y = 0.015;
+scene.add(grid);
+
+// Arena edge markers
+const edgeMaterial = new THREE.MeshStandardMaterial({color:0x42e6b0,emissive:0x087b58});
+for(let i=-10;i<=10;i+=4){
+  for(const z of [-11.8,11.8]){
+    const marker=new THREE.Mesh(new THREE.BoxGeometry(1.3,.12,.25),edgeMaterial);
+    marker.position.set(i,.12,z);scene.add(marker);
+  }
+  for(const x of [-11.8,11.8]){
+    const marker=new THREE.Mesh(new THREE.BoxGeometry(.25,.12,1.3),edgeMaterial);
+    marker.position.set(x,.12,i);scene.add(marker);
+  }
 }
 
-start.addEventListener("click", () => {
-  if (playing) return;
+// Obstacles
+const obstacles=[];
+const obstacleMat=new THREE.MeshStandardMaterial({color:0xe66a4e,roughness:.65});
+const obstaclePositions=[
+  [-5,0,-4],[5,0,-4],[-5,0,4],[5,0,4],
+  [0,0,-7],[0,0,7],[-8,0,0],[8,0,0]
+];
+for(const [x,y,z] of obstaclePositions){
+  const h=1.4;
+  const obj=new THREE.Mesh(new THREE.BoxGeometry(1.5,h,1.5),obstacleMat);
+  obj.position.set(x,h/2,z);
+  obj.castShadow=true;obj.receiveShadow=true;
+  scene.add(obj);
+  obstacles.push({x,z,r:1.15});
+}
 
-  score = 0;
-  time = 30;
-  playing = true;
+// Player
+const player=new THREE.Group();
+const body=new THREE.Mesh(
+  new THREE.CapsuleGeometry(.48,.9,5,10),
+  new THREE.MeshStandardMaterial({color:0x55aaff,roughness:.45})
+);
+body.position.y=.95;
+body.castShadow=true;
+player.add(body);
 
-  scoreEl.textContent = score;
-  timeEl.textContent = time;
-  message.textContent = "GO! TAP THE LIGHTNING!";
-  start.disabled = true;
-  start.textContent = "PLAYING...";
-  target.style.display = "block";
-  moveTarget();
+const face=new THREE.Mesh(
+  new THREE.SphereGeometry(.12,12,12),
+  new THREE.MeshStandardMaterial({color:0xffffff})
+);
+face.position.set(0,1.13,-.43);
+player.add(face);
 
-  timer = setInterval(() => {
-    time--;
-    timeEl.textContent = time;
+const visor=new THREE.Mesh(
+  new THREE.BoxGeometry(.42,.13,.08),
+  new THREE.MeshStandardMaterial({color:0x17243a,metalness:.3})
+);
+visor.position.set(0,1.25,-.46);
+player.add(visor);
+scene.add(player);
 
-    if (time <= 0) endGame();
-  }, 1000);
+let velocityY=0, grounded=true, alive=true, elapsed=0;
+let moveX=0,moveZ=0;
+const keys={};
+const clock=new THREE.Clock();
+const timerEl=document.getElementById("timer");
+const message=document.getElementById("message");
+const restart=document.getElementById("restart");
+
+function resetGame(){
+  player.position.set(0,0,0);
+  velocityY=0;grounded=true;alive=true;elapsed=0;
+  timerEl.textContent="00:00";
+  message.textContent="Stay on the arena!";
+  restart.style.display="none";
+}
+function endGame(){
+  alive=false;
+  message.textContent="YOU FELL! Survival: "+Math.floor(elapsed)+" seconds";
+  restart.style.display="block";
+}
+restart.addEventListener("click",resetGame);
+
+function jump(){
+  if(alive&&grounded){velocityY=8.5;grounded=false;}
+}
+document.getElementById("jump").addEventListener("pointerdown",e=>{
+  e.preventDefault();jump();
 });
-
-target.addEventListener("click", () => {
-  if (!playing) return;
-  score++;
-  scoreEl.textContent = score;
-  tg?.HapticFeedback?.impactOccurred("light");
-  moveTarget();
+window.addEventListener("keydown",e=>{
+  keys[e.code]=true;
+  if(e.code==="Space"){e.preventDefault();jump();}
 });
+window.addEventListener("keyup",e=>keys[e.code]=false);
 
-function endGame() {
-  clearInterval(timer);
-  playing = false;
-  target.style.display = "none";
+// Mobile joystick
+const joy=document.getElementById("joystick");
+const stick=document.getElementById("stick");
+let joyPointer=null;
+function joystickMove(e){
+  const r=joy.getBoundingClientRect();
+  const cx=r.left+r.width/2,cy=r.top+r.height/2;
+  let dx=e.clientX-cx,dy=e.clientY-cy;
+  const max=38,len=Math.hypot(dx,dy);
+  if(len>max){dx=dx/len*max;dy=dy/len*max;}
+  stick.style.transform=`translate(${dx}px,${dy}px)`;
+  moveX=dx/max;moveZ=dy/max;
+}
+joy.addEventListener("pointerdown",e=>{
+  joyPointer=e.pointerId;joy.setPointerCapture(e.pointerId);joystickMove(e);
+});
+joy.addEventListener("pointermove",e=>{
+  if(e.pointerId===joyPointer)joystickMove(e);
+});
+function stopJoy(){
+  joyPointer=null;moveX=0;moveZ=0;
+  stick.style.transform="translate(0px,0px)";
+}
+joy.addEventListener("pointerup",stopJoy);
+joy.addEventListener("pointercancel",stopJoy);
 
-  if (score > best) {
-    best = score;
-    localStorage.setItem("boxBest", best);
-    bestEl.textContent = best;
+const cameraOffset=new THREE.Vector3(0,7,10);
+const desiredCamera=new THREE.Vector3();
+const forward=new THREE.Vector3();
+const right=new THREE.Vector3();
+const direction=new THREE.Vector3();
+
+function update(dt){
+  if(!alive)return;
+  elapsed+=dt;
+  const secs=Math.floor(elapsed);
+  timerEl.textContent=String(Math.floor(secs/60)).padStart(2,"0")+":"+String(secs%60).padStart(2,"0");
+
+  let x=moveX,z=moveZ;
+  if(keys.KeyA||keys.ArrowLeft)x-=1;
+  if(keys.KeyD||keys.ArrowRight)x+=1;
+  if(keys.KeyW||keys.ArrowUp)z-=1;
+  if(keys.KeyS||keys.ArrowDown)z+=1;
+
+  const length=Math.hypot(x,z);
+  if(length>1){x/=length;z/=length;}
+
+  // Movement relative to the camera direction
+  forward.set(-cameraOffset.x,0,-cameraOffset.z).normalize();
+  right.set(forward.z,0,-forward.x);
+  direction.set(0,0,0);
+  direction.addScaledVector(right,x);
+  direction.addScaledVector(forward,-z);
+
+  const speed=7;
+  const oldX=player.position.x,oldZ=player.position.z;
+  player.position.x+=direction.x*speed*dt;
+  player.position.z+=direction.z*speed*dt;
+
+  // Simple obstacle collision
+  for(const o of obstacles){
+    const dx=player.position.x-o.x,dz=player.position.z-o.z;
+    if(Math.hypot(dx,dz)<1.45){
+      player.position.x=oldX;
+      player.position.z=oldZ;
+      break;
+    }
   }
 
-  message.textContent = "TIME UP! YOUR SCORE: " + score;
-  start.disabled = false;
-  start.textContent = "PLAY AGAIN";
+  if(direction.lengthSq()>.01){
+    player.rotation.y=Math.atan2(direction.x,direction.z);
+  }
+
+  velocityY-=20*dt;
+  player.position.y+=velocityY*dt;
+  if(player.position.y<=0){
+    player.position.y=0;velocityY=0;grounded=true;
+  }
+
+  if(Math.abs(player.position.x)>13 || Math.abs(player.position.z)>13 || player.position.y < -3){
+    endGame();
+  }
 }
 
+function animate(){
+  requestAnimationFrame(animate);
+  const dt=Math.min(clock.getDelta(),.04);
+  update(dt);
+
+  desiredCamera.copy(player.position).add(cameraOffset);
+  camera.position.lerp(desiredCamera,1-Math.pow(.001,dt));
+  camera.lookAt(player.position.x,player.position.y+1,player.position.z);
+
+  renderer.render(scene,camera);
+}
+animate();
+
+window.addEventListener("resize",()=>{
+  camera.aspect=innerWidth/innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth,innerHeight);
+});
 </script>
 </body>
 </html>
+
