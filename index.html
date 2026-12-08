@@ -209,7 +209,7 @@ function update(dt){
   forward.set(-cameraOffset.x,0,-cameraOffset.z).normalize();
   right.set(forward.z,0,-forward.x);
   direction.set(0,0,0);
-  direction.addScaledVector(right,x);
+  direction.addScaledVector(right,-x);
   direction.addScaledVector(forward,-z);
 
   const speed=7;
