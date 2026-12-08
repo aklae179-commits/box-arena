@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Quick Clash · 3D Chess</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#0c1420;color:#f4eee3;font:14px system-ui;overflow:hidden}#app{height:100dvh;display:grid;grid-template-rows:auto 1fr auto}header,footer{background:#142235;padding:10px 14px;display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}h1{font-size:15px;margin:0;letter-spacing:.07em}#status{color:#e4c17c;font-weight:700}#stage{position:relative;min-height:0}canvas{display:block;width:100%;height:100%;touch-action:none}#turn{position:absolute;top:10px;left:50%;transform:translateX(-50%);background:#101a29df;padding:8px 12px;border-radius:10px;white-space:nowrap;pointer-events:none}#menu{display:flex;justify-content:center;gap:7px;flex-wrap:wrap;width:100%}button,input{border:1px solid #ffffff30;border-radius:9px;padding:10px 12px;background:#243850;color:white;font-weight:650}button{cursor:pointer}button.primary{background:#d7b779;color:#17202c;border:0}input{width:105px}#hint{width:100%;text-align:center;color:#9eacbd;font-size:11px}#dialog{display:none;position:absolute;inset:0;background:#06101acc;align-items:center;justify-content:center;padding:20px}#dialog>div{background:#17283d;padding:18px;border-radius:14px;max-width:340px;width:100%}#dialog h2{margin:0 0 10px}#dialog p{line-height:1.5}#dialog .actions{display:flex;gap:8px;flex-wrap:wrap}
+</style>
+</head>
+<body><div id="app">
+<header><h1>♟ QUICK CLASH · 3D CHESS</h1><span id="status">Choose a mode</span></header>
+<main id="stage"><div id="turn">White to move</div><div id="dialog"><div><h2 id="dialogTitle"></h2><p id="dialogBody"></p><div class="actions" id="dialogActions"></div></div></div></main>
+<footer><div id="menu"><button class="primary" id="aiBtn">Play vs AI</button><button id="onlineBtn">Online 1v1</button><button id="newBtn">New game</button><button id="rotateBtn">Rotate board</button><span id="roomTools" style="display:none"><input id="roomCode" maxlength="6" placeholder="Room code"><button id="createBtn">Create room</button><button id="joinBtn">Join room</button></span><div id="hint">Tap a piece, then a highlighted square · Drag to rotate · Pinch to zoom</div></div></footer>
+</div>
+<script type="module">
+import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js';
+import {OrbitControls} from 'https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/controls/OrbitControls.js';
+import {Chess} from 'https://esm.sh/chess.js@1.0.0';
+import {createClient} from 'https://esm.sh/@supabase/supabase-js@2';
+
+// ONLINE SETUP: replace these two values after creating your Supabase project.
+const SUPABASE_URL='YOUR_SUPABASE_PROJECT_URL';
+const SUPABASE_ANON_KEY='YOUR_SUPABASE_ANON_KEY';
+const supabaseReady=SUPABASE_URL.startsWith('https://')&&!SUPABASE_URL.includes('YOUR_')&&!SUPABASE_ANON_KEY.includes('YOUR_');
+const supabase=supabaseReady?createClient(SUPABASE_URL,SUPABASE_ANON_KEY):null;
+
+const stage=document.querySelector('#stage'),statusEl=document.querySelector('#status'),turnEl=document.querySelector('#turn');
+const scene=new THREE.Scene();scene.background=new THREE.Color(0x0c1420);
+const camera=new THREE.PerspectiveCamera(38,1,.1,100);camera.position.set(8,10,11);
+const renderer=new THREE.WebGLRenderer({antialias:true});renderer.setPixelRatio(Math.min(devicePixelRatio,1.7));renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;stage.appendChild(renderer.domElement);
+const orbit=new OrbitControls(camera,renderer.domElement);orbit.enableDamping=true;orbit.minDistance=8;orbit.maxDistance=19;orbit.maxPolarAngle=Math.PI*.48;orbit.target.set(0,0,0);
+scene.add(new THREE.HemisphereLight(0xe8efff,0x493b2c,2.1));
+const sun=new THREE.DirectionalLight(0xffe4bd,3);sun.position.set(-5,10,7);sun.castShadow=true;sun.shadow.mapSize.set(1024,1024);scene.add(sun);
+const fill=new THREE.PointLight(0x7ea9df,15,25);fill.position.set(5,6,-5);scene.add(fill);
+const board=new THREE.Group();scene.add(board);const tiles=[],pieceMeshes=new Map(),ray=new THREE.Raycaster(),pointer=new THREE.Vector2();
+const tileMats=[new THREE.MeshStandardMaterial({color:0xe8d8b8,roughness:.75}),new THREE.MeshStandardMaterial({color:0x78563e,roughness:.75})];
+const base=new THREE.Mesh(new THREE.BoxGeometry(8.35,.35,8.35),new THREE.MeshStandardMaterial({color:0x382a20,roughness:.6}));base.position.y=-.2;board.add(base);
+const moveMat=new THREE.MeshBasicMaterial({color:0x74e0b2,transparent:true,opacity:.5});const selectMat=new THREE.MeshBasicMaterial({color:0xe5bd68,transparent:true,opacity:.58});
+function squarePos(s){return{x:s.charCodeAt(0)-100.5,z:4.5-Number(s[1])}}
+for(let r=0;r<8;r++)for(let c=0;c<8;c++){const sq='abcdefgh'[c]+(8-r),p=squarePos(sq),tile=new THREE.Mesh(new THREE.BoxGeometry(1,.22,1),tileMats[(r+c)%2]);tile.position.set(p.x,0,p.z);tile.receiveShadow=true;tile.userData.square=sq;board.add(tile);const marker=new THREE.Mesh(new THREE.PlaneGeometry(.9,.9),moveMat);marker.rotation.x=-Math.PI/2;marker.position.set(p.x,.116,p.z);marker.visible=false;board.add(marker);tiles.push({mesh:tile,marker})}
+const whiteMat=new THREE.MeshStandardMaterial({color:0xf2e6ce,metalness:.15,roughness:.3}),blackMat=new THREE.MeshStandardMaterial({color:0x202936,metalness:.5,roughness:.27}),goldMat=new THREE.MeshStandardMaterial({color:0xc7a15e,metalness:.55,roughness:.3});
+function lathe(points,material){return new THREE.Mesh(new THREE.LatheGeometry(points.map(p=>new THREE.Vector2(p[0],p[1])),20),material)}
+function makePiece(type,color){const g=new THREE.Group(),m=color==='w'?whiteMat:blackMat;g.add(lathe([[.22,0],[.28,.06],[.24,.13],[.15,.19],[.13,.25]],goldMat));g.add(lathe([[.13,.22],[.1,.34],[.14,.44]],m));
+ const ball=(radius,y,material=m)=>{const o=new THREE.Mesh(new THREE.SphereGeometry(radius,16,12),material);o.position.y=y;g.add(o)};
+ if(type==='p')ball(.14,.57);
+ if(type==='r'){g.add(lathe([[.13,.4],[.2,.48],[.2,.58],[.15,.62]],m));for(let i=0;i<4;i++){const o=new THREE.Mesh(new THREE.BoxGeometry(.09,.13,.09),goldMat),a=i*Math.PI/2;o.position.set(Math.sin(a)*.14,.67,Math.cos(a)*.14);g.add(o)}}
+ if(type==='n'){const o=new THREE.Mesh(new THREE.CapsuleGeometry(.12,.32,4,8),m);o.position.set(0,.58,0);o.rotation.z=-.35;g.add(o);const tip=new THREE.Mesh(new THREE.ConeGeometry(.13,.25,5),goldMat);tip.position.y=.8;g.add(tip)}
+ if(type==='b'){ball(.17,.62);const o=new THREE.Mesh(new THREE.ConeGeometry(.07,.2,12),goldMat);o.position.y=.83;g.add(o)}
+ if(type==='q'||type==='k'){ball(.18,.64);if(type==='q'){for(let i=0;i<5;i++){const a=i*Math.PI*2/5,o=new THREE.Mesh(new THREE.SphereGeometry(.05,10,8),goldMat);o.position.set(Math.sin(a)*.16,.84,Math.cos(a)*.16);g.add(o)}}else{const v=new THREE.Mesh(new THREE.BoxGeometry(.07,.3,.07),goldMat),h=new THREE.Mesh(new THREE.BoxGeometry(.25,.07,.07),goldMat);v.position.y=.86;h.position.y=.9;g.add(v,h)}}
+ g.traverse(o=>{if(o.isMesh){o.castShadow=true;o.receiveShadow=true}});return g}
+let chess=new Chess(),mode='none',humanSide='w',selected=null,targets=[],aiBusy=false,room='',channel=null,connected=false,flipped=false;
+function renderBoard(){for(const o of pieceMeshes.values())board.remove(o);pieceMeshes.clear();const b=chess.board();for(let r=0;r<8;r++)for(let c=0;c<8;c++){const p=b[r][c];if(!p)continue;const sq='abcdefgh'[c]+(8-r),at=squarePos(sq),obj=makePiece(p.type,p.color);obj.position.set(at.x,.12,at.z);board.add(obj);pieceMeshes.set(sq,obj)}updateUI()}
+function updateUI(){for(const t of tiles){t.marker.visible=false;t.marker.material=moveMat}if(selected){const t=tiles.find(x=>x.mesh.userData.square===selected);if(t){t.marker.visible=true;t.marker.material=selectMat}}for(const sq of targets){const t=tiles.find(x=>x.mesh.userData.square===sq);if(t)t.marker.visible=true}const who=chess.turn()==='w'?'White':'Black';let msg=who+' to move';if(chess.isCheckmate())msg='Checkmate · '+(who==='White'?'Black':'White')+' wins';else if(chess.isDraw())msg='Draw game';else if(chess.isCheck())msg+=' · Check';turnEl.textContent=msg;statusEl.textContent=mode==='ai'?'VS COMPUTER':mode==='online'?'ONLINE · '+room:'READY'}
+function chooseSquare(sq){if(chess.isGameOver()||aiBusy)return;if(mode==='online'&&(!connected||chess.turn()!==humanSide))return;const piece=chess.get(sq);if(selected&&targets.includes(sq)){let moved=false;try{chess.move({from:selected,to:sq,promotion:'q'});moved=true}catch(e){}selected=null;targets=[];if(moved){renderBoard();if(mode==='online')sendPosition();else if(mode==='ai'&&chess.turn()!==humanSide)playAI()}else updateUI();return}if(piece&&piece.color===chess.turn()){selected=sq;targets=chess.moves({square:sq,verbose:true}).map(m=>m.to)}else{selected=null;targets=[]}updateUI()}
+let pointerDown=null;renderer.domElement.addEventListener('pointerdown',e=>pointerDown={x:e.clientX,y:e.clientY});renderer.domElement.addEventListener('pointerup',e=>{if(!pointerDown||Math.hypot(e.clientX-pointerDown.x,e.clientY-pointerDown.y)>7){pointerDown=null;return}pointerDown=null;const r=renderer.domElement.getBoundingClientRect();pointer.x=(e.clientX-r.left)/r.width*2-1;pointer.y=-(e.clientY-r.top)/r.height*2+1;ray.setFromCamera(pointer,camera);const hit=ray.intersectObjects(tiles.map(t=>t.mesh));if(hit.length)chooseSquare(hit[0].object.userData.square)});
+function resize(){const w=stage.clientWidth,h=stage.clientHeight;camera.aspect=w/h;camera.updateProjectionMatrix();renderer.setSize(w,h)}new ResizeObserver(resize).observe(stage);resize();(function animate(){requestAnimationFrame(animate);orbit.update();renderer.render(scene,camera)})();
+function popup(title,body,actions){document.querySelector('#dialogTitle').textContent=title;document.querySelector('#dialogBody').textContent=body;const area=document.querySelector('#dialogActions');area.innerHTML='';for(const [label,fn] of actions){const b=document.createElement('button');b.textContent=label;b.onclick=()=>{document.querySelector('#dialog').style.display='none';fn()};area.appendChild(b)}document.querySelector('#dialog').style.display='flex'}
+function startAI(side='w'){mode='ai';humanSide=side;chess=new Chess();connected=true;room='';if(channel&&supabase)supabase.removeChannel(channel);channel=null;renderBoard();if(side==='b')playAI()}
+document.querySelector('#aiBtn').onclick=()=>popup('Play against AI','Choose your color. This starter uses a simple built-in search AI.',[['Play White',()=>startAI('w')],['Play Black',()=>startAI('b')],['Cancel',()=>{}]]);
+document.querySelector('#newBtn').onclick=()=>{if(mode==='ai')startAI(humanSide);else{chess=new Chess();renderBoard()}};
+document.querySelector('#rotateBtn').onclick=()=>{flipped=!flipped;board.rotation.y=flipped?Math.PI:0};
+document.querySelector('#onlineBtn').onclick=()=>{document.querySelector('#roomTools').style.display='inline-flex';if(!supabaseReady)popup('Online setup required','Create a free Supabase project, then paste its Project URL and anon/public key into the two constants at the top of chess.html. AI mode works without this.',[['OK',()=>{}]])};
+const value={p:100,n:320,b:330,r:500,q:900,k:20000};function evaluate(){if(chess.isCheckmate())return-100000;if(chess.isDraw())return 0;let score=0;for(const row of chess.board())for(const p of row)if(p)score+=(p.color==='w'?1:-1)*value[p.type];return chess.turn()==='w'?score:-score}
+function search(depth,alpha,beta){if(depth===0||chess.isGameOver())return evaluate();let best=-Infinity;for(const m of chess.moves({verbose:true})){chess.move(m);const score=-search(depth-1,-beta,-alpha);chess.undo();best=Math.max(best,score);alpha=Math.max(alpha,score);if(alpha>=beta)break}return best}
+async function playAI(){if(chess.isGameOver())return;aiBusy=true;statusEl.textContent='AI THINKING…';await new Promise(r=>setTimeout(r,180));let best=-Infinity,choices=[];for(const m of chess.moves({verbose:true})){chess.move(m);const score=-search(1,-Infinity,Infinity);chess.undo();if(score>best){best=score;choices=[m]}else if(score===best)choices.push(m)}if(choices.length)chess.move(choices[Math.floor(Math.random()*choices.length)]);aiBusy=false;renderBoard()}
+async function connectRoom(code,host){if(!supabaseReady){popup('Supabase not configured','Paste your Supabase Project URL and anon/public key into chess.html first.',[['OK',()=>{}]]);return}if(channel)await supabase.removeChannel(channel);room=code.toUpperCase();mode='online';humanSide=host?'w':'b';connected=false;chess=new Chess();renderBoard();channel=supabase.channel('chess-'+room,{config:{broadcast:{self:false}}});channel.on('broadcast',{event:'position'},({payload})=>{if(payload?.fen){try{chess.load(payload.fen);renderBoard()}catch(e){console.error(e)}}});channel.on('broadcast',{event:'hello'},()=>{if(host)channel.send({type:'broadcast',event:'position',payload:{fen:chess.fen()}})});channel.subscribe(async s=>{if(s==='SUBSCRIBED'){connected=true;statusEl.textContent='ROOM '+room;if(!host)await channel.send({type:'broadcast',event:'hello',payload:{}})}})}
+function sendPosition(){if(channel)channel.send({type:'broadcast',event:'position',payload:{fen:chess.fen()}})}
+document.querySelector('#createBtn').onclick=()=>{const code=Math.random().toString(36).slice(2,8).toUpperCase();document.querySelector('#roomCode').value=code;connectRoom(code,true);popup('Room created','Share this room code with your friend: '+code,[['OK',()=>{}]])};
+document.querySelector('#joinBtn').onclick=()=>{const code=document.querySelector('#roomCode').value.trim();if(code.length<4){popup('Room code needed','Enter the code shared by the room creator.',[['OK',()=>{}]]);return}connectRoom(code,false)};
+renderBoard();
+</script></body></html>
